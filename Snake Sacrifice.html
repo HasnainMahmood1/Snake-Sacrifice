@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Snake Sacrifice</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(circle at center, #0d1117, #000000);
+    font-family: 'Arial Black', sans-serif;
+    color: #fff;
+    overflow: hidden;
+    height: 100%;
+  }
+  #gameContainer {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  canvas {
+    background: rgba(0,0,0,0.85);
+    border: 2px solid #00ffaa;
+    box-shadow: 0 0 25px #00ffaa, inset 0 0 15px #004422;
+    border-radius: 12px;
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .panel {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 30px;
+    z-index: 20;
+  }
+  #menu h1 {
+    font-size: 60px;
+    color: #00ffaa;
+    text-shadow: 0 0 25px #00ffaa, 0 0 50px #00aaff;
+    animation: glowPulse 2s infinite alternate, titleFloat 3s ease-in-out infinite;
+    margin-bottom: 30px;
+  }
+  @keyframes glowPulse {
+    0% { text-shadow: 0 0 15px #00ffaa, 0 0 30px #00aaff; }
+    100% { text-shadow: 0 0 35px #00ffaa, 0 0 70px #00aaff; }
+  }
+  @keyframes titleFloat {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  button {
+    background: linear-gradient(90deg, #00ffaa, #00aaff);
+    border: none;
+    padding: 14px 24px;
+    border-radius: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 20px;
+    box-shadow: 0 0 15px #00ffaa;
+    transition: transform 0.15s, box-shadow 0.3s;
+    width: 220px;
+    margin-top: 12px;
+  }
+  button:hover {
+    transform: scale(1.1);
+    box-shadow: 0 0 25px #00ffaa, 0 0 40px #00aaff;
+  }
+  #rulesWindow, #sacrificeWindow, #gameOverScreen {
+    background: rgba(0,0,0,0.9);
+    border: 2px solid #00ffaa;
+    border-radius: 16px;
+    box-shadow: 0 0 20px #00ffaa, 0 0 40px #00aaff inset;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 30px;
+    z-index: 25;
+  }
+  #sacrificeWindow { border-color:#ff0066; box-shadow:0 0 20px #ff0066,0 0 40px #ff3399 inset; }
+  #gameOverScreen { border-color:#ff0066; box-shadow:0 0 20px #ff0066,0 0 40px #ff3399 inset; }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+  <div id="menu" class="panel" style="display:flex;">
+    <h1>🐍 Snake Sacrifice</h1>
+    <button onclick="chooseDifficulty('Easy')">Easy</button>
+    <button onclick="chooseDifficulty('Medium')">Medium</button>
+    <button onclick="chooseDifficulty('Hard')">Hard</button>
+  </div>
+  <div id="rulesWindow" class="panel">
+    <h2>📜 Rules</h2>
+    <p>Eat food to grow.</p>
+    <p>Avoid hitting walls or yourself.</p>
+    <p>Press <strong>SPACE</strong> to open Sacrifice Menu!</p>
+    <p>Controls: <strong>Arrow Keys</strong> or <strong>WASD</strong></p>
+    <button onclick="startGameAfterRules()">Start Game</button>
+  </div>
+  <div id="sacrificeWindow" class="panel">
+    <h2>⚡ Sacrifice</h2>
+    <p>Choose a sacrifice to gain a bonus:</p>
+    <button onclick="sacrificeTail()">Lose Tail → Invincibility</button>
+    <button onclick="sacrificeScore()">Lose Score → Double Points</button>
+    <button onclick="sacrificeSpeed()">Slow Speed → Teleport</button>
+    <button onclick="closeSacrifice()">Cancel</button>
+  </div>
+  <div id="gameOverScreen" class="panel">
+    <h1>💀 Game Over</h1>
+    <p id="finalScore"></p>
+    <button onclick="restartGame()">Restart</button>
+    <button onclick="returnToMenu()">Menu</button>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+let gridSize=20;
+let snake=[],food={},direction='RIGHT',score=0,gameInterval,gameSpeed;
+let isInvincible=false,isDouble=false,isPaused=false;
+
+function resizeCanvas(){canvas.width=Math.floor((window.innerWidth*0.9)/gridSize)*gridSize;canvas.height=Math.floor((window.innerHeight*0.8)/gridSize)*gridSize;}
+resizeCanvas();window.addEventListener("resize",resizeCanvas);
+
+let chosenSpeed;
+function chooseDifficulty(level){if(level==='Easy')chosenSpeed=150;if(level==='Medium')chosenSpeed=100;if(level==='Hard')chosenSpeed=60;document.getElementById('menu').style.display='none';document.getElementById('rulesWindow').style.display='flex';}
+function startGameAfterRules(){document.getElementById('rulesWindow').style.display='none';document.getElementById('gameCanvas').style.display='block';startGame(chosenSpeed);}
+
+function startGame(speed){gameSpeed=speed;snake=[{x:gridSize*10,y:gridSize*10}];direction='RIGHT';score=0;spawnFood();clearInterval(gameInterval);gameInterval=setInterval(gameLoop,gameSpeed);draw();}
+
+function spawnFood(){let valid=false;while(!valid){food={x:Math.floor(Math.random()*(canvas.width/gridSize))*gridSize,y:Math.floor(Math.random()*(canvas.height/gridSize))*gridSize};valid=!snake.some(seg=>seg.x===food.x&&seg.y===food.y);}}
+
+function gameLoop(){if(isPaused)return;let head={x:snake[0].x,y:snake[0].y};if(direction==='LEFT')head.x-=gridSize;if(direction==='RIGHT')head.x+=gridSize;if(direction==='UP')head.y-=gridSize;if(direction==='DOWN')head.y+=gridSize;if((head.x<0||head.y<0||head.x>=canvas.width||head.y>=canvas.height||collision(head,snake))&&!isInvincible){gameOver();return;}snake.unshift(head);if(head.x===food.x&&head.y===food.y){score+=isDouble?2:1;spawnFood();createParticles(head.x,head.y);}else{snake.pop();}draw();}
+
+function collision(head,array){return array.some((seg,i)=>i>0&&seg.x===head.x&&seg.y===head.y);}
+
+function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);snake.forEach((seg,i)=>{let grad=ctx.createRadialGradient(seg.x+gridSize/2,seg.y+gridSize/2,2,seg.x+gridSize/2,seg.y+gridSize/2,gridSize/1.2);grad.addColorStop(0,i===0?"#00ffaa":"#00dd99");grad.addColorStop(1,"transparent");ctx.fillStyle=grad;ctx.shadowColor="#00ffaa";ctx.shadowBlur=15;ctx.fillRect(seg.x,seg.y,gridSize,gridSize);});ctx.shadowBlur=0;ctx.fillStyle="#ff0066";ctx.shadowColor="#ff0066";ctx.shadowBlur=25;ctx.beginPath();ctx.arc(food.x+gridSize/2,food.y+gridSize/2,gridSize/2-2,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle="#fff";ctx.font="20px Arial";ctx.fillText("Score: "+score,10,25);}
+
+function createParticles(x,y){for(let i=0;i<10;i++){ctx.beginPath();ctx.arc(x+gridSize/2,y+gridSize/2,Math.random()*3,0,Math.PI*2);ctx.fillStyle="rgba(0,255,170,"+Math.random()+")";ctx.fill();}}
+
+function gameOver(){clearInterval(gameInterval);document.getElementById('finalScore').innerText='Your Score: '+score;document.getElementById('gameOverScreen').style.display='flex';canvas.style.display='none';}
+function restartGame(){document.getElementById('gameOverScreen').style.display='none';canvas.style.display='block';startGame(gameSpeed);}
+function returnToMenu(){document.getElementById('gameOverScreen').style.display='none';document.getElementById('menu').style.display='flex';}
+
+document.addEventListener("keydown",e=>{const key=e.key.toLowerCase();if((key==='arrowup'||key==='w')&&direction!=='DOWN')direction='UP';if((key==='arrowdown'||key==='s')&&direction!=='UP')direction='DOWN';if((key==='arrowleft'||key==='a')&&direction!=='RIGHT')direction='LEFT';if((key==='arrowright'||key==='d')&&direction!=='LEFT')direction='RIGHT';if(e.code==='Space')showSacrifice();});
+
+function showSacrifice(){isPaused=true;document.getElementById('sacrificeWindow').style.display='flex';}
+function closeSacrifice(){isPaused=false;document.getElementById('sacrificeWindow').style.display='none';}
+function sacrificeTail(){if(snake.length>2)snake.splice(-2);activateInvincibility(3000);closeSacrifice();}
+function sacrificeScore(){score=Math.max(0,score-5);activateDoublePoints(5000);closeSacrifice();}
+function sacrificeSpeed(){gameSpeed+=50;setTimeout(()=>{gameSpeed-=50;clearInterval(gameInterval);gameInterval=setInterval(gameLoop,gameSpeed);},3000);teleportSnake();closeSacrifice();}
+
+function activateInvincibility(ms){isInvincible=true;setTimeout(()=>isInvincible=false,ms);}
+function activateDoublePoints(ms){isDouble=true;setTimeout(()=>isDouble=false,ms);}
+function teleportSnake(){snake[0].x=Math.floor(Math.random()*(canvas.width/gridSize))*gridSize;snake[0].y=Math.floor(Math.random()*(canvas.height/gridSize))*gridSize;}
+</script>
+</body>
+</html>
